@@ -11,8 +11,8 @@ export type FieldCell = {
   records: number;
   observerIds: readonly string[];
   conflictTaxa: readonly string[];
-  effectiveId?: string;
-  decisionId?: string;
+  confirmedTaxa: readonly string[];
+  effectiveTaxa: readonly string[];
 };
 
 export type FieldLayer = {
@@ -47,16 +47,19 @@ export function inspectProgress(plan: SurveyPlan, state: Snapshot, visitId: stri
   const mapped = cells.map(({ id, stratumId }): FieldCell => {
     const row = byCell.get(id);
     const records = row?.observations ?? [];
-    const stage = classCell(records.length, !!row?.effective, !!row?.decision);
+    const open = row?.conflictTaxa ?? [];
+    const confirmed = row?.taxa.filter((taxon) => taxon.status === 'confirmed')
+      .map((taxon) => taxon.taxonId) ?? [];
+    const effective = row?.taxa.filter((taxon) => taxon.effective).map((taxon) => taxon.taxonId) ?? [];
     return {
       id,
       stratumId,
-      stage,
+      stage: classCell(records.length, open.length, confirmed.length),
       records: records.length,
       observerIds: Array.from(new Set(records.map((record) => record.observerId))),
-      conflictTaxa: row?.conflictTaxa ?? [],
-      effectiveId: row?.effective?.id,
-      decisionId: row?.decision?.id,
+      conflictTaxa: open,
+      confirmedTaxa: confirmed,
+      effectiveTaxa: effective,
     };
   });
   const layers = strata.map(({ id, label }) => summarizeLayer(id, label, mapped));
@@ -79,10 +82,10 @@ export function inspectProgress(plan: SurveyPlan, state: Snapshot, visitId: stri
   };
 }
 
-function classCell(count: number, effective: boolean, decided: boolean): CellStage {
+function classCell(count: number, open: number, confirmed: number): CellStage {
   if (count === 0) return 'missing';
-  if (!effective) return 'conflict';
-  return decided ? 'reviewed' : 'observed';
+  if (open > 0) return 'conflict';
+  return confirmed > 0 ? 'reviewed' : 'observed';
 }
 
 function summarizeLayer(id: string, label: string, cells: readonly FieldCell[]): FieldLayer {

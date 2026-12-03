@@ -34,11 +34,16 @@ test('production SQLite journals a training survey, resolves the conflict and re
     assert.equal(journal.coverage(state, 'Q01-A').species[0]!.percent, 44);
     assert.equal(journal.review(state, 'Q01-A')[0]!.observations.length, 3);
     await journal.decide(8, {
-      visitId: 'Q01-A', cellId: 'E2', reviewerId: 'avery',
+      visitId: 'Q01-A', cellId: 'E2', taxonId: 'moss', reviewerId: 'avery',
       chosenId: 'observation-6', reason: 'Checked against the training sheet',
     });
-    const saved = await journal.archive(9, 'Q01-A');
+    await journal.decide(9, {
+      visitId: 'Q01-A', cellId: 'E2', taxonId: 'sedge', reviewerId: 'rowan',
+      chosenId: 'observation-5', reason: 'Verified with the field sheet',
+    });
+    const saved = await journal.archive(10, 'Q01-A');
     assert.equal(saved.coverage.species[0]!.percent, 54);
+    assert.equal(saved.coverage.species[1]!.percent, 23);
     assert.equal(saved.coverage.effectiveCells, 3);
     connection.close();
     connection = new DatabaseSync(file);
@@ -46,10 +51,12 @@ test('production SQLite journals a training survey, resolves the conflict and re
     state = await reopened.snapshot();
     assert.deepEqual(state.archives, [saved]);
     assert.equal(reopened.coverage(state, 'Q01-B').species[0]!.percent, 48);
-    await reopened.observe(10, OPENING_TRIALS[3]!);
+    await reopened.observe(11, OPENING_TRIALS[3]!);
     state = await reopened.snapshot();
     assert.deepEqual(reopened.coverage(state, 'Q01-A').unresolvedCells, ['E2']);
     assert.equal(reopened.coverage(state, 'Q01-A').species[0]!.percent, 44);
+    // The late reading corroborates the adopted sedge value, so that ruling stands.
+    assert.equal(reopened.coverage(state, 'Q01-A').species[1]!.percent, 23);
     assert.equal(state.archives[0]!.coverage.species[0]!.percent, 54);
   } finally {
     connection?.close();

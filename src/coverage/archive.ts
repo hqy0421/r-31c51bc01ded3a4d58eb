@@ -6,7 +6,7 @@ import type { Observer, Taxonomy } from '../taxonomy/register';
 import { calculateCoverage, type Coverage } from './summary';
 
 export type Archive = {
-  format: 'quadratfield/1';
+  format: 'quadratfield/2';
   id: string;
   createdAt: string;
   throughRevision: number;
@@ -33,7 +33,7 @@ export function assembleArchive(
   const registerIds = new Set(visitObservations.map((item) => item.taxonomyId));
   const members = new Set([...visitObservations.map((item) => item.observerId), ...visitDecisions.map((item) => item.reviewerId)]);
   return {
-    format: 'quadratfield/1', id, createdAt, throughRevision,
+    format: 'quadratfield/2', id, createdAt, throughRevision,
     plan: { ...plan, quadrats: [quadrat], visits: [visit] }, origin, observations: visitObservations,
     decisions: visitDecisions,
     registers: [...registerIds].map((key) => requiredById(registers, key, 'register')),

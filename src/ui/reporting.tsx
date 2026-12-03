@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Share, Text, View } from 'react-native';
-import type { Coverage } from '../coverage/summary';
+import { diffCoverage } from '../coverage/diff';
+import type { CellEvidence, Coverage } from '../coverage/summary';
 import type { Snapshot, SurveyJournal } from '../journal/survey';
 import { Action, Panel, Picker } from './controls';
 import { ui } from './theme';
@@ -9,18 +10,48 @@ function percent(value: number | null) {
   return value == null ? 'No estimate' : `${value.toFixed(1)}%`;
 }
 
+function evidenceLabel(evidence: CellEvidence | undefined) {
+  if (!evidence) return 'awaiting review';
+  const origin = evidence.source === 'decision' ? `ruling ${evidence.decisionId}` : 'first reading';
+  return `${evidence.observationId} ${evidence.percent}% · ${origin}`;
+}
+
 function CoverageView({ coverage }: { coverage: Coverage }) {
   return <>
-    <Text style={ui.bold}>{coverage.effectiveCells} of {coverage.plannedCells} planned cells effective</Text>
+    <Text style={ui.bold}>{coverage.effectiveCells} of {coverage.plannedCells} planned cells fully counted</Text>
     <Text style={ui.text}>Missing · {coverage.missingCells.join(', ') || 'none'}</Text>
     <Text style={ui.text}>Unresolved · {coverage.unresolvedCells.join(', ') || 'none'}</Text>
     {coverage.species.map((species) => <View key={species.taxonId} style={ui.separator}>
       <Text style={ui.bold}>{species.taxonId} · {percent(species.percent)}</Text>
-      {species.strata.map((layer) => <Text key={layer.stratumId} style={ui.text}>
-        {layer.stratumId} · {layer.samples.length} cells · {percent(layer.mean)} · weight {layer.weight}
-      </Text>)}
+      {species.pendingCells.length > 0 &&
+        <Text style={ui.notice}>Awaiting review · {species.pendingCells.join(', ')}</Text>}
+      {species.strata.map((layer) => <View key={layer.stratumId}>
+        <Text style={ui.text}>
+          {layer.stratumId} · {layer.samples.length} cells · {percent(layer.mean)} · weight {layer.weight}
+        </Text>
+        {layer.samples.map((sample) => <Text key={sample.cellId} style={ui.text}>
+          {sample.cellId} · {evidenceLabel(sample)}
+        </Text>)}
+      </View>)}
     </View>)}
   </>;
+}
+
+function ArchiveDiff({ before, after }: { before: Coverage; after: Coverage }) {
+  const diff = diffCoverage(before, after);
+  return <View style={ui.separator}>
+    <Text style={ui.subtitle}>Changes since this archive</Text>
+    {diff.identical && <Text style={ui.text}>No changes — current evidence reproduces this archive.</Text>}
+    {diff.species.filter((item) => item.changes.length > 0).map((item) => <View key={item.taxonId}>
+      <Text style={ui.bold}>
+        {item.taxonId} · {percent(item.before)} → {percent(item.after)}
+        {' '}· {item.countedBefore} → {item.countedAfter} cells
+      </Text>
+      {item.changes.map((change) => <Text key={change.cellId} style={ui.text}>
+        {change.cellId} · {evidenceLabel(change.before)} → {evidenceLabel(change.after)}
+      </Text>)}
+    </View>)}
+  </View>;
 }
 
 export function ReportingScreen({ visitId, journal, state, busy, onSave, onError }: {
@@ -58,6 +89,7 @@ export function ReportingScreen({ visitId, journal, state, busy, onSave, onError
         <Text style={ui.text}>{selected.createdAt} · through revision {selected.throughRevision}</Text>
         <Text style={ui.text}>{selected.origin.id} · {selected.observations.length} raw readings · {selected.decisions.length} decisions</Text>
         <CoverageView coverage={selected.coverage} />
+        <ArchiveDiff before={selected.coverage} after={coverage} />
         <Action label="Share evidence JSON" onPress={() => { void share(); }} />
       </>}
     </Panel>

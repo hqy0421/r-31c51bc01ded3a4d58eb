@@ -95,13 +95,57 @@ export class SurveyJournal {
     return data;
   }
 
+  // Revisit seasons deliver re-measurements in batches. Observations never
+  // invalidate each other, so a batch revalidates cleanly and retries the
+  // compare-and-append until it lands atomically.
+  async observeBatch(drafts: readonly ObservationDraft[]): Promise<Observation[]> {
+    if (drafts.length === 0) throw new Error('A batch must contain at least one observation.');
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const state = await this.snapshot();
+      const data = drafts.map((draft, index) => recordObservation(this.plan, this.roster,
+        this.registers, state.origins, draft, `observation-${state.revision + index + 1}`, this.clock()));
+      const events = data.map((item): Event => ({ kind: 'observation', data: item }));
+      if (await this.storage.append(state.revision, events)) return data;
+    }
+    throw new StaleSnapshot();
+  }
+
+  // Reviewers work the same cells on different species concurrently. A stale
+  // form is still decided when everything recorded since it was rendered leaves
+  // this cell and species materially unchanged; only conflicting rulings or
+  // disputing readings for the same species force a fresh look.
   async decide(expectedRevision: number, draft: DecisionDraft): Promise<Decision> {
-    const state = await this.current(expectedRevision);
-    const cell = this.review(state, draft.visitId).find((candidate) => candidate.cellId === draft.cellId);
-    if (!cell) throw new Error('This cell is outside the selected visit.');
-    const data = approveDecision(this.plan, this.roster, cell, draft, `decision-${state.revision + 1}`, this.clock());
-    await this.save(state.revision, { kind: 'decision', data });
-    return data;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const state = await this.snapshot();
+      if (state.revision !== expectedRevision) this.ensureUnaffected(state, draft, expectedRevision);
+      const cell = this.review(state, draft.visitId).find((candidate) => candidate.cellId === draft.cellId);
+      if (!cell) throw new Error('This cell is outside the selected visit.');
+      const data = approveDecision(this.plan, this.roster, cell, draft,
+        `decision-${state.revision + 1}`, this.clock());
+      if (await this.storage.append(state.revision, [{ kind: 'decision', data }])) return data;
+    }
+    throw new StaleSnapshot();
+  }
+
+  private ensureUnaffected(state: Snapshot, draft: DecisionDraft, expectedRevision: number) {
+    const chosen = state.observations.find((item) => item.id === draft.chosenId);
+    const adopted = chosen?.readings.find((item) => item.taxonId === draft.taxonId)?.percent;
+    const affected = state.rows.some(({ revision, event }) => {
+      if (revision <= expectedRevision) return false;
+      if (event.kind === 'decision') {
+        const { visitId, cellId, taxonId } = event.data;
+        return visitId === draft.visitId && cellId === draft.cellId && taxonId === draft.taxonId;
+      }
+      if (event.kind === 'observation') {
+        const { visitId, cellId, readings } = event.data;
+        if (visitId !== draft.visitId || cellId !== draft.cellId) return false;
+        const reading = readings.find((item) => item.taxonId === draft.taxonId);
+        return reading != null && adopted != null
+          && Math.abs(reading.percent - adopted) > this.plan.conflictPoints;
+      }
+      return false;
+    });
+    if (affected) throw new StaleSnapshot();
   }
 
   async archive(expectedRevision: number, visitId: string): Promise<Archive> {

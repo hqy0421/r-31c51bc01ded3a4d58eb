@@ -113,7 +113,7 @@ function describe(row: Row, visitSites: ReadonlyMap<string, string>): HistoryEnt
       };
     }
     case 'decision': {
-      const { visitId, cellId, reviewerId, chosenId, observationIds, reason, enteredAt } = event.data;
+      const { visitId, cellId, taxonId, reviewerId, chosenId, chosenPercent, observationIds, reason, enteredAt } = event.data;
       return {
         ...base,
         visitId,
@@ -121,8 +121,12 @@ function describe(row: Row, visitSites: ReadonlyMap<string, string>): HistoryEnt
         quadratId: visitSites.get(visitId),
         actor: reviewerId,
         date: enteredAt,
-        title: 'Cell review recorded',
-        details: [`Selected ${chosenId}`, reason, `Reviewed ${observationIds.join(', ')}`],
+        title: 'Species review recorded',
+        details: [
+          `Adopted ${chosenId} for ${taxonId} · ${chosenPercent}%`,
+          reason,
+          `Reviewed ${observationIds.join(', ')}`,
+        ],
       };
     }
     case 'archive': {

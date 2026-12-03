@@ -87,7 +87,7 @@ export function inspectVisit({ plan, state, visitId, roster, registers }: CheckC
         cellId: cell.cellId,
       });
     }
-    if (cell.conflictTaxa.length > 0 && !cell.effective) {
+    if (cell.conflictTaxa.length > 0) {
       issues.push({
         code: 'recheck',
         area: 'review',

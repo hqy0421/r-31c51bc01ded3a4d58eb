@@ -134,7 +134,8 @@ function Citations({ entry, names }: { entry: RecordTrail; names: ReadonlyMap<st
     </Text>
     {otherRecords.length > 0 && <Text style={ui.text}>Other readings at this cell · {otherRecords.join(', ')}</Text>}
     {citedBy.map((decision) => <Text key={decision.id} style={ui.text}>
-      {decision.id} · {decision.selected ? 'selected' : 'considered'} · {decision.active ? 'current review' : 'earlier review'}
+      {decision.id} · {decision.taxonId} · {decision.selected ? 'selected' : 'considered'}
+      {' '}· {decision.active ? 'current ruling' : 'earlier ruling'}
     </Text>)}
     {archivedIn.map((archive) => <Text key={archive.id} style={ui.text}>
       {archive.id} · {archive.createdAt} · {archive.contributed ? 'used in the estimate' : 'included as evidence'}

@@ -9,7 +9,7 @@ export type RecordTrail = {
   role: ObservationRole;
   originAvailable: boolean;
   otherRecords: string[];
-  citedBy: { id: string; selected: boolean; active: boolean }[];
+  citedBy: { id: string; taxonId: string; selected: boolean; active: boolean }[];
   archivedIn: { id: string; createdAt: string; contributed: boolean }[];
 };
 
@@ -29,19 +29,21 @@ export function inspectionTrail(plan: SurveyPlan, state: Snapshot, query: TrailQ
   return cells.flatMap((cell) => {
     if (cellId && cell.cellId !== cellId) return [];
     const cellDecisions = decisions.filter((decision) => decision.cellId === cell.cellId);
+    const adopted = new Set(cell.taxa.flatMap((taxon) => taxon.effective ? [taxon.effective.observationId] : []));
     return cell.observations.flatMap((record): RecordTrail[] => {
       if (observerId && record.observerId !== observerId) return [];
       const citedBy = cellDecisions.filter((decision) => decision.observationIds.includes(record.id))
         .map((decision) => ({
           id: decision.id,
+          taxonId: decision.taxonId,
           selected: decision.chosenId === record.id,
-          active: cell.decision?.id === decision.id,
+          active: cell.taxa.some((taxon) => taxon.decision?.id === decision.id),
         }));
       const archivedIn = references.get(record.id) ?? [];
       if (query.citedOnly && citedBy.length === 0 && archivedIn.length === 0) return [];
-      const role: ObservationRole = cell.effective?.id === record.id
+      const role: ObservationRole = adopted.has(record.id)
         ? 'effective'
-        : cell.effective ? 'retained-repeat' : 'awaiting-review';
+        : cell.conflictTaxa.length > 0 ? 'awaiting-review' : 'retained-repeat';
       return [{
         record,
         role,

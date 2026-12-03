@@ -76,7 +76,7 @@ test('calibration uses distinct original pairs and keeps signed differences in c
 
 test('history cursor and reading citations distinguish earlier decisions from active entries', async () => {
   const journal = await training();
-  const draft = { visitId, cellId: 'E2', reviewerId: 'avery', chosenId: 'observation-6', reason: 'Field notes checked' };
+  const draft = { visitId, cellId: 'E2', taxonId: 'moss', reviewerId: 'avery', chosenId: 'observation-6', reason: 'Field notes checked' };
   await journal.decide(8, draft);
   await journal.archive(9, visitId);
   await journal.observe(10, OPENING_TRIALS[3]!);
